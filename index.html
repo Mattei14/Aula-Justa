@@ -418,15 +418,10 @@
                 <span>• Plataforma de Aulas Particulares com Precificação Transparente (+10%)</span>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <button type="button" onclick="copyFullSiteCode()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-bold transition-colors">
-                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                    Copiar Código HTML
+                <button type="button" onclick="openLgpdModal()" class="text-xs text-slate-500 hover:text-brand-600 underline transition-colors">
+                    Política de Privacidade (LGPD)
                 </button>
-                <button type="button" onclick="downloadSiteHtml()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors">
-                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                    Baixar index.html
-                </button>
-                <button onclick="resetAllData()" class="text-xs text-slate-400 hover:text-rose-600 underline transition-colors ml-1">
+                <button type="button" onclick="resetAllData()" class="text-xs text-slate-400 hover:text-rose-600 underline transition-colors ml-1">
                     Limpar Dados Locais
                 </button>
             </div>
@@ -757,64 +752,923 @@
 
     <script>
         // ==========================================
-        // EXPORTAR / COPIAR CÓDIGO FONTE DO SITE
+        // CONFIGURAÇÕES E CHAVES DE ARMAZENAMENTO
         // ==========================================
-        function getCleanFullHtml() {
-            const clonedDoc = document.documentElement.cloneNode(true);
+        const PLATFORM_PIX_KEY = 'dccf489c-75c5-4c4a-b0ee-10be4d1f9bf9';
+        const PLATFORM_FEE_RATE = 0.10; // +10%
+        const STORAGE_TEACHERS = 'aulajusta_professores_v1';
+        const STORAGE_BOOKINGS = 'aulajusta_aulas_v1';
+        const STORAGE_DRAFT = 'aulajusta_rascunho_professor_v1';
 
-            // Limpa elementos renderizados dinamicamente para exportar o template limpo
-            const grid = clonedDoc.querySelector('#teachers-grid');
-            if (grid) grid.innerHTML = '';
+        let teachers = [];
+        let bookings = [];
+        let selectedTeacherId = null;
+        let pendingClearConfirm = false;
 
-            const savedList = clonedDoc.querySelector('#saved-teachers-list');
-            if (savedList) savedList.innerHTML = '';
-
-            const bookingsList = clonedDoc.querySelector('#bookings-list-container');
-            if (bookingsList) bookingsList.innerHTML = '';
-
-            const badge = clonedDoc.querySelector('#bookings-badge');
-            if (badge) badge.textContent = '0';
-
-            return '<!DOCTYPE html>\n' + clonedDoc.outerHTML;
+        // ==========================================
+        // UTILITÁRIOS DE FORMATAÇÃO E SEGURANÇA
+        // ==========================================
+        function formatCurrency(value) {
+            return Number(value || 0).toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL'
+            });
         }
 
-        function copyFullSiteCode() {
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getInitials(name) {
+            const parts = String(name || 'PR').trim().split(/\s+/);
+            if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+
+        // ==========================================
+        // PERSISTÊNCIA LOCAL (LOCALSTORAGE)
+        // ==========================================
+        function loadAllData() {
             try {
-                const fullCode = getCleanFullHtml();
-                const tempTextarea = document.createElement('textarea');
-                tempTextarea.value = fullCode;
-                tempTextarea.setAttribute('readonly', '');
-                tempTextarea.style.position = 'fixed';
-                tempTextarea.style.left = '-9999px';
-                document.body.appendChild(tempTextarea);
+                const rawTeachers = JSON.parse(localStorage.getItem(STORAGE_TEACHERS) || '[]');
+                teachers = Array.isArray(rawTeachers) ? rawTeachers.map(t => {
+                    const reviews = Array.isArray(t.reviews) ? t.reviews : [];
+                    const reviewCount = reviews.length;
+                    const avgRating = reviewCount > 0
+                        ? reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0) / reviewCount
+                        : null;
+                    return {
+                        ...t,
+                        reviews,
+                        reviewCount,
+                        rating: avgRating,
+                        lessonsCount: Number(t.lessonsCount || 0)
+                    };
+                }) : [];
+            } catch (e) {
+                teachers = [];
+            }
 
-                tempTextarea.select();
-                tempTextarea.setSelectionRange(0, tempTextarea.value.length);
-                const copied = document.execCommand('copy');
-                document.body.removeChild(tempTextarea);
-
-                if (copied) {
-                    showToast('Código completo do index.html copiado para a área de transferência!');
-                } else {
-                    showToast('Não foi possível copiar automaticamente. Use o botão "Baixar index.html".');
-                }
-            } catch (err) {
-                showToast('Erro ao copiar código. Tente o botão "Baixar index.html".');
+            try {
+                const rawBookings = JSON.parse(localStorage.getItem(STORAGE_BOOKINGS) || '[]');
+                bookings = Array.isArray(rawBookings) ? rawBookings : [];
+            } catch (e) {
+                bookings = [];
             }
         }
 
-        function downloadSiteHtml() {
-            const fullCode = getCleanFullHtml();
-            const blob = new Blob([fullCode], { type: 'text/html;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = 'index.html';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-            showToast('Download do arquivo index.html iniciado!');
+        function saveTeachers() {
+            localStorage.setItem(STORAGE_TEACHERS, JSON.stringify(teachers));
+        }
+
+        function saveBookings() {
+            localStorage.setItem(STORAGE_BOOKINGS, JSON.stringify(bookings));
+            updateBookingsBadge();
+        }
+
+        function updateBookingsBadge() {
+            const badge = document.getElementById('bookings-badge');
+            if (badge) badge.textContent = String(bookings.length);
+        }
+
+        // ==========================================
+        // INICIALIZAÇÃO E NAVEGAÇÃO ENTRE VISÕES
+        // ==========================================
+        function initApp() {
+            loadAllData();
+            restoreTeacherDraft();
+            updateTeacherCalculator();
+            toggleSubmitButtonState();
+            renderTeachers();
+            renderSavedTeachersList();
+            updateBookingsBadge();
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        function switchView(view) {
+            const viewStudent = document.getElementById('view-student');
+            const viewTeacher = document.getElementById('view-teacher');
+            const navStudent = document.getElementById('nav-btn-student');
+            const navTeacher = document.getElementById('nav-btn-teacher');
+            const mobStudent = document.getElementById('mob-btn-student');
+            const mobTeacher = document.getElementById('mob-btn-teacher');
+
+            if (view === 'teacher') {
+                viewStudent.classList.add('hidden');
+                viewTeacher.classList.remove('hidden');
+
+                navTeacher.className = 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-brand-600 shadow-sm';
+                navStudent.className = 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+
+                mobTeacher.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-brand-600 text-white text-center shadow-sm';
+                mobStudent.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 text-center';
+                renderSavedTeachersList();
+            } else {
+                viewTeacher.classList.add('hidden');
+                viewStudent.classList.remove('hidden');
+
+                navStudent.className = 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-brand-600 shadow-sm';
+                navTeacher.className = 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+
+                mobStudent.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-brand-600 text-white text-center shadow-sm';
+                mobTeacher.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 text-center';
+                renderTeachers();
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        // ==========================================
+        // VITRINE DO ALUNO (BUSCA, FILTRO E CARDS)
+        // ==========================================
+        function renderTeachers() {
+            const grid = document.getElementById('teachers-grid');
+            const emptyState = document.getElementById('empty-state');
+            const resultsCount = document.getElementById('results-count');
+
+            const query = (document.getElementById('filter-search')?.value || '').trim().toLowerCase();
+            const category = document.getElementById('filter-category')?.value || 'all';
+            const modality = document.getElementById('filter-modality')?.value || 'all';
+            const sort = document.getElementById('filter-sort')?.value || 'rating';
+
+            let filtered = teachers.filter(t => {
+                const matchQuery = !query ||
+                    t.name.toLowerCase().includes(query) ||
+                    t.subject.toLowerCase().includes(query) ||
+                    t.bio.toLowerCase().includes(query) ||
+                    (t.tags || []).some(tag => tag.toLowerCase().includes(query));
+
+                const matchCategory = category === 'all' || t.category === category;
+                const matchModality = modality === 'all' || (t.modality || '').toLowerCase().includes(modality.toLowerCase());
+
+                return matchQuery && matchCategory && matchModality;
+            });
+
+            filtered.sort((a, b) => {
+                if (sort === 'price-asc') return a.netPrice - b.netPrice;
+                if (sort === 'price-desc') return b.netPrice - a.netPrice;
+                if (sort === 'lessons') return (b.lessonsCount || 0) - (a.lessonsCount || 0);
+                // Melhor avaliação (sem avaliações vai depois das avaliadas)
+                const rA = a.reviewCount > 0 ? a.rating : -1;
+                const rB = b.reviewCount > 0 ? b.rating : -1;
+                return rB - rA;
+            });
+
+            if (teachers.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                document.getElementById('empty-state-title').textContent = 'Ainda não há professores cadastrados';
+                document.getElementById('empty-state-desc').textContent = 'A vitrine está pronta para receber os primeiros educadores. Cadastre seu perfil gratuitamente, defina seu valor/hora líquido e comece a receber alunos sem pagar mensalidade.';
+                resultsCount.textContent = '0 professores cadastrados';
+                if (window.lucide) window.lucide.createIcons();
+                return;
+            }
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                document.getElementById('empty-state-title').textContent = 'Nenhum professor encontrado com esses filtros';
+                document.getElementById('empty-state-desc').textContent = 'Tente buscar por outra matéria ou limpar os filtros selecionados.';
+                resultsCount.textContent = '0 professores encontrados';
+                if (window.lucide) window.lucide.createIcons();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            resultsCount.textContent = `Mostrando ${filtered.length} ${filtered.length === 1 ? 'professor verificado' : 'professores verificados'}`;
+
+            grid.innerHTML = filtered.map(teacher => {
+                const finalHourPrice = teacher.netPrice * (1 + PLATFORM_FEE_RATE);
+                const hasReviews = teacher.reviewCount > 0;
+                const ratingHtml = hasReviews
+                    ? `<button type="button" onclick="openTeacherReviewsModal('${escapeHtml(teacher.id)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-amber-800 text-xs font-bold transition-colors">
+                           <i data-lucide="star" class="w-3.5 h-3.5 fill-amber-400 text-amber-500"></i>
+                           <span>${teacher.rating.toFixed(1)}</span>
+                           <span class="text-amber-600 font-medium">(${teacher.reviewCount})</span>
+                       </button>`
+                    : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
+                           Sem avaliações ainda
+                       </span>`;
+
+                const tagsHtml = (teacher.tags || []).slice(0, 3).map(tag =>
+                    `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-medium">${escapeHtml(tag)}</span>`
+                ).join('');
+
+                return `
+                    <article class="bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-brand-200 transition-all flex flex-col justify-between overflow-hidden">
+                        <div class="p-6 space-y-4">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex items-center gap-3.5 min-w-0">
+                                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-600 to-emerald-500 text-white font-display font-extrabold text-base flex items-center justify-center shrink-0 shadow-sm">
+                                        ${escapeHtml(getInitials(teacher.name))}
+                                    </div>
+                                    <div class="min-w-0">
+                                        <h3 class="font-display font-bold text-slate-900 text-lg truncate">${escapeHtml(teacher.name)}</h3>
+                                        <p class="text-xs font-semibold text-brand-600 truncate">${escapeHtml(teacher.subject)}</p>
+                                    </div>
+                                </div>
+                                ${ratingHtml}
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                <span class="inline-flex items-center gap-1 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/70">
+                                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400"></i>
+                                    ${escapeHtml(teacher.city)}
+                                </span>
+                                <span class="inline-flex items-center gap-1 bg-emerald-50/70 text-emerald-700 px-2.5 py-1 rounded-lg border border-emerald-200/60 font-medium">
+                                    <i data-lucide="video" class="w-3.5 h-3.5"></i>
+                                    ${escapeHtml(teacher.modality)}
+                                </span>
+                            </div>
+
+                            <p class="text-sm text-slate-600 line-clamp-3 leading-relaxed">
+                                ${escapeHtml(teacher.bio)}
+                            </p>
+
+                            ${tagsHtml ? `<div class="flex flex-wrap gap-1.5 pt-1">${tagsHtml}</div>` : ''}
+                        </div>
+
+                        <div class="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-3">
+                            <div>
+                                <span class="text-[11px] font-medium text-slate-500 block">Valor final / hora</span>
+                                <span class="font-display text-2xl font-extrabold text-slate-900">${formatCurrency(finalHourPrice)}</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="openReviewModal('${escapeHtml(teacher.id)}')" title="Avaliar professor"
+                                    class="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-300 text-slate-600 hover:text-amber-600 transition-colors">
+                                    <i data-lucide="star" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="openBookingModal('${escapeHtml(teacher.id)}')"
+                                    class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors">
+                                    Agendar Aula
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        // ==========================================
+        // MODO PROFESSOR: CALCULADORA, RASCUNHO E CRUD
+        // ==========================================
+        function updateTeacherCalculator() {
+            const netInput = document.getElementById('t-net-price');
+            const netVal = Math.max(0, parseFloat(netInput?.value || '0') || 0);
+            const feeVal = netVal * PLATFORM_FEE_RATE;
+            const finalVal = netVal + feeVal;
+
+            document.getElementById('calc-net').textContent = formatCurrency(netVal);
+            document.getElementById('calc-fee').textContent = `+ ${formatCurrency(feeVal)}`;
+            document.getElementById('calc-final').textContent = formatCurrency(finalVal);
+        }
+
+        function toggleSubmitButtonState() {
+            const consent = document.getElementById('t-lgpd-consent').checked;
+            const btn = document.getElementById('btn-publish-teacher');
+            const label = document.getElementById('btn-publish-label');
+            const editId = document.getElementById('t-edit-id').value;
+
+            btn.disabled = !consent;
+            if (!consent) {
+                label.textContent = 'Aceite a LGPD para Publicar Perfil';
+            } else {
+                label.textContent = editId ? 'Salvar Alterações do Perfil' : 'Publicar Perfil na Vitrine';
+            }
+        }
+
+        function saveTeacherDraft() {
+            if (document.getElementById('t-edit-id').value) return; // Não sobrescreve rascunho durante edição
+            const draft = {
+                name: document.getElementById('t-name').value,
+                subject: document.getElementById('t-subject').value,
+                category: document.getElementById('t-category').value,
+                modality: document.getElementById('t-modality').value,
+                city: document.getElementById('t-city').value,
+                netPrice: document.getElementById('t-net-price').value,
+                pixKey: document.getElementById('t-pix-key').value,
+                bio: document.getElementById('t-bio').value,
+                tags: document.getElementById('t-tags').value
+            };
+            localStorage.setItem(STORAGE_DRAFT, JSON.stringify(draft));
+        }
+
+        function restoreTeacherDraft() {
+            try {
+                const raw = localStorage.getItem(STORAGE_DRAFT);
+                if (!raw) return;
+                const draft = JSON.parse(raw);
+                if (draft.name) document.getElementById('t-name').value = draft.name;
+                if (draft.subject) document.getElementById('t-subject').value = draft.subject;
+                if (draft.category) document.getElementById('t-category').value = draft.category;
+                if (draft.modality) document.getElementById('t-modality').value = draft.modality;
+                if (draft.city) document.getElementById('t-city').value = draft.city;
+                if (draft.netPrice) document.getElementById('t-net-price').value = draft.netPrice;
+                if (draft.pixKey) document.getElementById('t-pix-key').value = draft.pixKey;
+                if (draft.bio) document.getElementById('t-bio').value = draft.bio;
+                if (draft.tags) document.getElementById('t-tags').value = draft.tags;
+            } catch (e) {
+                // Ignora rascunho inválido
+            }
+        }
+
+        function handleCreateTeacher(event) {
+            event.preventDefault();
+            const consent = document.getElementById('t-lgpd-consent').checked;
+            if (!consent) {
+                showToast('Marque o aceite da LGPD antes de publicar.');
+                return;
+            }
+
+            const editId = document.getElementById('t-edit-id').value;
+            const name = document.getElementById('t-name').value.trim();
+            const subject = document.getElementById('t-subject').value.trim();
+            const category = document.getElementById('t-category').value;
+            const modality = document.getElementById('t-modality').value;
+            const city = document.getElementById('t-city').value.trim();
+            const netPrice = parseFloat(document.getElementById('t-net-price').value);
+            const pixKey = document.getElementById('t-pix-key').value.trim();
+            const bio = document.getElementById('t-bio').value.trim();
+            const tags = document.getElementById('t-tags').value
+                .split(',')
+                .map(s => s.trim())
+                .filter(Boolean);
+
+            if (editId) {
+                const idx = teachers.findIndex(t => t.id === editId);
+                if (idx !== -1) {
+                    teachers[idx] = {
+                        ...teachers[idx],
+                        name,
+                        subject,
+                        category,
+                        modality,
+                        city,
+                        netPrice,
+                        pixKey,
+                        bio,
+                        tags,
+                        lgpdAcceptedAt: teachers[idx].lgpdAcceptedAt || new Date().toISOString()
+                    };
+                }
+                showToast('Perfil atualizado e salvo com sucesso!');
+            } else {
+                const newTeacher = {
+                    id: 'prof_' + Date.now(),
+                    name,
+                    subject,
+                    category,
+                    modality,
+                    city,
+                    netPrice,
+                    pixKey,
+                    bio,
+                    tags,
+                    rating: null,
+                    reviewCount: 0,
+                    reviews: [],
+                    lessonsCount: 0,
+                    lgpdAcceptedAt: new Date().toISOString()
+                };
+                teachers.unshift(newTeacher);
+                localStorage.removeItem(STORAGE_DRAFT);
+                showToast('Perfil publicado na vitrine com sucesso!');
+            }
+
+            saveTeachers();
+            cancelTeacherEdit();
+            renderSavedTeachersList();
+            switchView('student');
+        }
+
+        function editTeacherProfile(id) {
+            const teacher = teachers.find(t => t.id === id);
+            if (!teacher) return;
+
+            document.getElementById('t-edit-id').value = teacher.id;
+            document.getElementById('t-name').value = teacher.name;
+            document.getElementById('t-subject').value = teacher.subject;
+            document.getElementById('t-category').value = teacher.category;
+            document.getElementById('t-modality').value = teacher.modality;
+            document.getElementById('t-city').value = teacher.city;
+            document.getElementById('t-net-price').value = teacher.netPrice;
+            document.getElementById('t-pix-key').value = teacher.pixKey;
+            document.getElementById('t-bio').value = teacher.bio;
+            document.getElementById('t-tags').value = (teacher.tags || []).join(', ');
+            document.getElementById('t-lgpd-consent').checked = true;
+
+            document.getElementById('teacher-form-title').textContent = `Editando: ${teacher.name}`;
+            document.getElementById('btn-cancel-edit').classList.remove('hidden');
+
+            updateTeacherCalculator();
+            toggleSubmitButtonState();
+            document.getElementById('teacher-form').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function cancelTeacherEdit() {
+            document.getElementById('teacher-form').reset();
+            document.getElementById('t-edit-id').value = '';
+            document.getElementById('t-net-price').value = '120';
+            document.getElementById('t-lgpd-consent').checked = false;
+            document.getElementById('teacher-form-title').textContent = 'Crie seu anúncio gratuitamente';
+            document.getElementById('btn-cancel-edit').classList.add('hidden');
+            updateTeacherCalculator();
+            toggleSubmitButtonState();
+        }
+
+        function deleteTeacherProfile(id) {
+            teachers = teachers.filter(t => t.id !== id);
+            saveTeachers();
+            renderSavedTeachersList();
+            renderTeachers();
+            showToast('Perfil removido conforme sua solicitação.');
+        }
+
+        function renderSavedTeachersList() {
+            const container = document.getElementById('saved-teachers-list');
+            const counter = document.getElementById('saved-teachers-count');
+            if (!container) return;
+
+            counter.textContent = `${teachers.length} ${teachers.length === 1 ? 'salvo' : 'salvos'}`;
+
+            if (teachers.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-500 py-3">Nenhum perfil cadastrado ainda. Preencha o formulário acima para criar o primeiro.</p>`;
+                return;
+            }
+
+            container.innerHTML = teachers.map(t => `
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="font-display font-bold text-slate-900 text-sm truncate">${escapeHtml(t.name)} • <span class="text-brand-600">${escapeHtml(t.subject)}</span></p>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Líquido: <strong class="text-emerald-700">${formatCurrency(t.netPrice)}/h</strong> • Vitrine: <strong>${formatCurrency(t.netPrice * 1.1)}/h</strong> • Pix: <span class="font-mono">${escapeHtml(t.pixKey)}</span>
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" onclick="editTeacherProfile('${escapeHtml(t.id)}')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-brand-300 text-slate-700 text-xs font-bold">
+                            Editar
+                        </button>
+                        <button type="button" onclick="deleteTeacherProfile('${escapeHtml(t.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">
+                            Excluir
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // GERADOR DE PIX COPIA E COLA (EMV / BR CODE + CRC16)
+        // ==========================================
+        function emvField(id, value) {
+            const valStr = String(value);
+            const len = String(valStr.length).padStart(2, '0');
+            return `${id}${len}${valStr}`;
+        }
+
+        function computeCRC16(payload) {
+            let crc = 0xFFFF;
+            for (let i = 0; i < payload.length; i++) {
+                crc ^= payload.charCodeAt(i) << 8;
+                for (let j = 0; j < 8; j++) {
+                    if ((crc & 0x8000) !== 0) {
+                        crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+                    } else {
+                        crc = (crc << 1) & 0xFFFF;
+                    }
+                }
+            }
+            return crc.toString(16).toUpperCase().padStart(4, '0');
+        }
+
+        function sanitizePixText(text, maxLen) {
+            return String(text || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-zA-Z0-9 ]/g, '')
+                .trim()
+                .substring(0, maxLen) || 'AULAJUSTA';
+        }
+
+        function generatePixPayload({ pixKey, amount, merchantName, merchantCity, txid }) {
+            const gui = emvField('00', 'br.gov.bcb.pix');
+            const key = emvField('01', String(pixKey).trim());
+            const merchantAccountInfo = emvField('26', gui + key);
+
+            const amountFormatted = Number(amount).toFixed(2);
+            const cleanName = sanitizePixText(merchantName, 25);
+            const cleanCity = sanitizePixText(merchantCity, 15);
+            const cleanTxid = sanitizePixText(txid, 25).replace(/\s+/g, '') || 'AULAJUSTA01';
+
+            const additionalData = emvField('62', emvField('05', cleanTxid));
+
+            const rawWithoutCrc =
+                emvField('00', '01') +
+                merchantAccountInfo +
+                emvField('52', '0000') +
+                emvField('53', '986') +
+                emvField('54', amountFormatted) +
+                emvField('58', 'BR') +
+                emvField('59', cleanName) +
+                emvField('60', cleanCity) +
+                additionalData +
+                '6304';
+
+            const crc = computeCRC16(rawWithoutCrc);
+            return rawWithoutCrc + crc;
+        }
+
+        function renderStyledQrSvg(seedText) {
+            // Gera matriz visual determinística estilizada para acompanhar o Pix Copia e Cola
+            let hash = 2166136261;
+            for (let i = 0; i < seedText.length; i++) {
+                hash ^= seedText.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            const size = 21;
+            let rects = '';
+            const isFinder = (r, c) =>
+                (r < 7 && c < 7) ||
+                (r < 7 && c >= size - 7) ||
+                (r >= size - 7 && c < 7);
+
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    let filled = false;
+                    if (isFinder(r, c)) {
+                        const lr = r < 7 ? r : r - (size - 7);
+                        const lc = c < 7 ? c : c - (size - 7);
+                        filled = lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
+                    } else {
+                        hash = (hash * 1664525 + 1013904223) >>> 0;
+                        filled = ((hash >>> 16) & 1) === 1;
+                    }
+                    if (filled) {
+                        rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#0f172a"/>`;
+                    }
+                }
+            }
+            return `<svg viewBox="0 0 ${size} ${size}" class="w-full h-full" shape-rendering="crispEdges">${rects}</svg>`;
+        }
+
+        // ==========================================
+        // CHECKOUT E AGENDAMENTO (SPLIT PIX)
+        // ==========================================
+        function openBookingModal(teacherId) {
+            const teacher = teachers.find(t => t.id === teacherId);
+            if (!teacher) return;
+
+            selectedTeacherId = teacher.id;
+
+            const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+            document.getElementById('book-date').value = tomorrow;
+            document.getElementById('book-hours').value = '1';
+
+            document.getElementById('modal-teacher-header').innerHTML = `
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-600 to-emerald-500 text-white font-display font-extrabold flex items-center justify-center shrink-0">
+                    ${escapeHtml(getInitials(teacher.name))}
+                </div>
+                <div>
+                    <h3 class="font-display font-bold text-slate-900 text-lg">${escapeHtml(teacher.name)}</h3>
+                    <p class="text-xs text-brand-600 font-semibold">${escapeHtml(teacher.subject)} • ${escapeHtml(teacher.city)}</p>
+                </div>
+            `;
+
+            backToStep1();
+            recalculateCheckout();
+            document.getElementById('booking-modal').classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        function closeBookingModal() {
+            document.getElementById('booking-modal').classList.add('hidden');
+            selectedTeacherId = null;
+        }
+
+        function recalculateCheckout() {
+            const teacher = teachers.find(t => t.id === selectedTeacherId);
+            if (!teacher) return;
+
+            const hours = parseInt(document.getElementById('book-hours').value || '1', 10);
+            const teacherSubtotal = teacher.netPrice * hours;
+            const platformFee = teacherSubtotal * PLATFORM_FEE_RATE;
+            const total = teacherSubtotal + platformFee;
+
+            document.getElementById('breakdown-teacher-label').textContent = `Valor do professor (${hours}h × ${formatCurrency(teacher.netPrice)})`;
+            document.getElementById('breakdown-teacher-val').textContent = formatCurrency(teacherSubtotal);
+            document.getElementById('breakdown-fee-val').textContent = formatCurrency(platformFee);
+            document.getElementById('breakdown-total-val').textContent = formatCurrency(total);
+        }
+
+        function goToPixStep() {
+            const teacher = teachers.find(t => t.id === selectedTeacherId);
+            if (!teacher) return;
+
+            const date = document.getElementById('book-date').value;
+            if (!date) {
+                showToast('Selecione a data da aula.');
+                return;
+            }
+
+            const hours = parseInt(document.getElementById('book-hours').value || '1', 10);
+            const teacherSubtotal = teacher.netPrice * hours;
+            const platformFee = teacherSubtotal * PLATFORM_FEE_RATE;
+            const total = teacherSubtotal + platformFee;
+
+            const teacherPayload = generatePixPayload({
+                pixKey: teacher.pixKey,
+                amount: teacherSubtotal,
+                merchantName: teacher.name,
+                merchantCity: teacher.city,
+                txid: 'AULA' + Date.now().toString().slice(-8)
+            });
+
+            const platformPayload = generatePixPayload({
+                pixKey: PLATFORM_PIX_KEY,
+                amount: platformFee,
+                merchantName: 'AULAJUSTA',
+                merchantCity: 'BRASIL',
+                txid: 'TAXA' + Date.now().toString().slice(-8)
+            });
+
+            document.getElementById('pix-total-display').textContent = formatCurrency(total);
+            document.getElementById('pix-teacher-name').textContent = teacher.name;
+            document.getElementById('pix-teacher-amount').textContent = formatCurrency(teacherSubtotal);
+            document.getElementById('pix-teacher-key-display').textContent = teacher.pixKey;
+            document.getElementById('pix-teacher-payload').value = teacherPayload;
+            document.getElementById('qr-teacher-container').innerHTML = renderStyledQrSvg(teacherPayload);
+
+            document.getElementById('pix-platform-amount').textContent = formatCurrency(platformFee);
+            document.getElementById('pix-platform-key-display').textContent = PLATFORM_PIX_KEY;
+            document.getElementById('pix-platform-payload').value = platformPayload;
+            document.getElementById('qr-platform-container').innerHTML = renderStyledQrSvg(platformPayload);
+
+            document.getElementById('checkout-step-1').classList.add('hidden');
+            document.getElementById('checkout-step-2').classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        function backToStep1() {
+            document.getElementById('checkout-step-2').classList.add('hidden');
+            document.getElementById('checkout-step-1').classList.remove('hidden');
+        }
+
+        function copySplitPix(target) {
+            const inputId = target === 'teacher' ? 'pix-teacher-payload' : 'pix-platform-payload';
+            const input = document.getElementById(inputId);
+            if (!input) return;
+
+            input.select();
+            input.setSelectionRange(0, input.value.length);
+            document.execCommand('copy');
+
+            showToast(target === 'teacher'
+                ? 'Código Pix do Professor copiado!'
+                : 'Código Pix da Plataforma (10%) copiado!');
+        }
+
+        function confirmBookingPayment() {
+            const teacher = teachers.find(t => t.id === selectedTeacherId);
+            if (!teacher) return;
+
+            const date = document.getElementById('book-date').value;
+            const time = document.getElementById('book-time').value;
+            const hours = parseInt(document.getElementById('book-hours').value || '1', 10);
+            const modality = document.getElementById('book-modality').value;
+
+            const teacherSubtotal = teacher.netPrice * hours;
+            const platformFee = teacherSubtotal * PLATFORM_FEE_RATE;
+            const total = teacherSubtotal + platformFee;
+
+            const newBooking = {
+                id: 'aula_' + Date.now(),
+                teacherId: teacher.id,
+                teacherName: teacher.name,
+                teacherSubject: teacher.subject,
+                teacherPixKey: teacher.pixKey,
+                platformPixKey: PLATFORM_PIX_KEY,
+                date,
+                time,
+                hours,
+                modality,
+                teacherAmount: teacherSubtotal,
+                platformAmount: platformFee,
+                totalAmount: total,
+                reviewed: false,
+                createdAt: new Date().toISOString()
+            };
+
+            bookings.unshift(newBooking);
+            teacher.lessonsCount = (teacher.lessonsCount || 0) + hours;
+
+            saveBookings();
+            saveTeachers();
+            closeBookingModal();
+            renderTeachers();
+            showToast('Aula agendada e comprovante Split Pix salvo em Minhas Aulas!');
+        }
+
+        // ==========================================
+        // MINHAS AULAS AGENDADAS
+        // ==========================================
+        function openBookingsModal() {
+            const container = document.getElementById('bookings-list-container');
+            if (bookings.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 space-y-2">
+                        <p class="font-display font-bold text-slate-800">Você ainda não agendou nenhuma aula</p>
+                        <p class="text-xs text-slate-500">Escolha um professor na vitrine e agende sem pagar assinatura.</p>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = bookings.map(b => `
+                    <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                                    Confirmada • Split Pix
+                                </span>
+                                <h4 class="font-display font-bold text-slate-900 text-base mt-1">${escapeHtml(b.teacherName)} — ${escapeHtml(b.teacherSubject)}</h4>
+                                <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(b.date)} às ${escapeHtml(b.time)} • ${b.hours}h (${escapeHtml(b.modality)})</p>
+                            </div>
+                            <span class="font-display font-extrabold text-brand-700 text-base">${formatCurrency(b.totalAmount)}</span>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-white border border-slate-200/80 text-[11px] text-slate-600 space-y-1">
+                            <p>• Repasse Professor (100%): <strong class="text-emerald-700">${formatCurrency(b.teacherAmount)}</strong> (Chave: <span class="font-mono">${escapeHtml(b.teacherPixKey)}</span>)</p>
+                            <p>• Taxa Plataforma (10%): <strong class="text-brand-700">${formatCurrency(b.platformAmount)}</strong> (Chave: <span class="font-mono">${escapeHtml(b.platformPixKey)}</span>)</p>
+                        </div>
+
+                        <div class="flex justify-end">
+                            <button type="button" onclick="closeBookingsModal(); openReviewModal('${escapeHtml(b.teacherId)}', '${escapeHtml(b.id)}')"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition-colors">
+                                <i data-lucide="star" class="w-3.5 h-3.5"></i>
+                                ${b.reviewed ? 'Avaliar Novamente' : 'Avaliar Professor'}
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            document.getElementById('my-bookings-modal').classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        function closeBookingsModal() {
+            document.getElementById('my-bookings-modal').classList.add('hidden');
+        }
+
+        // ==========================================
+        // SISTEMA DE AVALIAÇÕES DOS PROFESSORES
+        // ==========================================
+        function openReviewModal(teacherId, bookingId = '') {
+            const teacher = teachers.find(t => t.id === teacherId);
+            if (!teacher) return;
+
+            document.getElementById('rev-teacher-id').value = teacher.id;
+            document.getElementById('rev-booking-id').value = bookingId;
+            document.getElementById('rev-teacher-name').textContent = teacher.name;
+            document.getElementById('rev-teacher-subject').textContent = teacher.subject;
+            document.getElementById('rev-author').value = '';
+            document.getElementById('rev-comment').value = '';
+
+            selectStarRating(5);
+            document.getElementById('review-modal').classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        function closeReviewModal() {
+            document.getElementById('review-modal').classList.add('hidden');
+        }
+
+        function selectStarRating(stars) {
+            document.getElementById('rev-rating').value = String(stars);
+            document.getElementById('rev-rating-label').textContent = `${Number(stars).toFixed(1)} / 5.0`;
+
+            document.querySelectorAll('.star-btn').forEach(btn => {
+                const val = Number(btn.getAttribute('data-star'));
+                if (val <= stars) {
+                    btn.classList.add('bg-amber-50', 'border-amber-400', 'text-amber-500');
+                    btn.classList.remove('border-slate-200', 'text-slate-400');
+                } else {
+                    btn.classList.remove('bg-amber-50', 'border-amber-400', 'text-amber-500');
+                    btn.classList.add('border-slate-200', 'text-slate-400');
+                }
+            });
+        }
+
+        function submitTeacherReview(event) {
+            event.preventDefault();
+            const teacherId = document.getElementById('rev-teacher-id').value;
+            const bookingId = document.getElementById('rev-booking-id').value;
+            const rating = Number(document.getElementById('rev-rating').value || 5);
+            const author = document.getElementById('rev-author').value.trim() || 'Aluno verificado';
+            const comment = document.getElementById('rev-comment').value.trim();
+
+            const teacher = teachers.find(t => t.id === teacherId);
+            if (!teacher) return;
+
+            teacher.reviews = Array.isArray(teacher.reviews) ? teacher.reviews : [];
+            teacher.reviews.unshift({
+                id: 'rev_' + Date.now(),
+                author,
+                rating,
+                comment,
+                createdAt: new Date().toLocaleDateString('pt-BR')
+            });
+
+            teacher.reviewCount = teacher.reviews.length;
+            teacher.rating = teacher.reviews.reduce((sum, r) => sum + Number(r.rating), 0) / teacher.reviewCount;
+
+            if (bookingId) {
+                const booking = bookings.find(b => b.id === bookingId);
+                if (booking) booking.reviewed = true;
+                saveBookings();
+            }
+
+            saveTeachers();
+            closeReviewModal();
+            renderTeachers();
+            showToast('Avaliação publicada com sucesso!');
+        }
+
+        function openTeacherReviewsModal(teacherId) {
+            const teacher = teachers.find(t => t.id === teacherId);
+            if (!teacher) return;
+
+            document.getElementById('reviews-modal-title').textContent = `Avaliações • ${teacher.name}`;
+            const body = document.getElementById('reviews-modal-body');
+
+            if (!teacher.reviews || teacher.reviews.length === 0) {
+                body.innerHTML = `<p class="text-sm text-slate-500 text-center py-6">Este professor ainda não recebeu avaliações.</p>`;
+            } else {
+                body.innerHTML = teacher.reviews.map(r => `
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-sm text-slate-900">${escapeHtml(r.author)}</span>
+                            <span class="inline-flex items-center gap-1 text-xs font-bold text-amber-600">
+                                ★ ${Number(r.rating).toFixed(1)} • <span class="text-slate-400 font-normal">${escapeHtml(r.createdAt || '')}</span>
+                            </span>
+                        </div>
+                        <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(r.comment)}</p>
+                    </div>
+                `).join('');
+            }
+
+            document.getElementById('teacher-reviews-modal').classList.remove('hidden');
+        }
+
+        function closeTeacherReviewsModal() {
+            document.getElementById('teacher-reviews-modal').classList.add('hidden');
+        }
+
+        // ==========================================
+        // MODAL LGPD E LIMPEZA DE DADOS LOCAIS
+        // ==========================================
+        function openLgpdModal() {
+            document.getElementById('lgpd-modal').classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        function closeLgpdModal() {
+            document.getElementById('lgpd-modal').classList.add('hidden');
+        }
+
+        function acceptLgpdFromModal() {
+            const checkbox = document.getElementById('t-lgpd-consent');
+            if (checkbox) {
+                checkbox.checked = true;
+                toggleSubmitButtonState();
+            }
+            closeLgpdModal();
+            showToast('Termos LGPD aceitos!');
+        }
+
+        function resetAllData() {
+            if (!pendingClearConfirm) {
+                pendingClearConfirm = true;
+                showToast('Clique novamente em "Limpar Dados Locais" para confirmar.');
+                setTimeout(() => { pendingClearConfirm = false; }, 4000);
+                return;
+            }
+            pendingClearConfirm = false;
+            localStorage.removeItem(STORAGE_TEACHERS);
+            localStorage.removeItem(STORAGE_BOOKINGS);
+            localStorage.removeItem(STORAGE_DRAFT);
+            teachers = [];
+            bookings = [];
+            updateBookingsBadge();
+            renderTeachers();
+            renderSavedTeachersList();
+            showToast('Todos os dados locais foram apagados.');
         }
 
         // ==========================================
