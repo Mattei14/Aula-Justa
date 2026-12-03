@@ -1,0 +1,839 @@
+<!--
+  COMO HOSPEDAR NA VERCEL (3 PASSOS RÁPIDOS):
+  1. Crie uma pasta no seu computador (ex: aulajusta) e salve este arquivo dentro dela como "index.html".
+  2. Acesse https://vercel.com/new (ou use o Vercel CLI rodando `npx vercel` dentro da pasta).
+  3. Arraste a pasta "aulajusta" para a área de upload da Vercel (ou conecte um repositório GitHub com este index.html) e clique em Deploy.
+-->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AulaJusta — Professores Particulares Sem Assinatura</title>
+    <meta name="description" content="Encontre professores particulares sem pagar mensalidade. O professor recebe 100% líquido via Pix e você paga apenas +10% de taxa transparente e garantia.">
+    <meta property="og:title" content="AulaJusta — Professores Particulares Sem Assinatura">
+    <meta property="og:description" content="Zero assinatura mensal para alunos e 100% líquido para professores com Split Pix transparente.">
+    <meta property="og:type" content="website">
+    <meta name="theme-color" content="#4f46e5">
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons via CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81',
+                        },
+                        emerald: {
+                            500: '#10b981',
+                            600: '#059669',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-brand-100 selection:text-brand-900">
+
+    <!-- Navbar Principal -->
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16 sm:h-20 gap-4">
+                
+                <!-- Logo -->
+                <div class="flex items-center gap-2.5 cursor-pointer shrink-0" onclick="switchView('student')">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-brand-600/20">
+                        <i data-lucide="graduation-cap" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <span class="font-display font-extrabold text-xl tracking-tight text-slate-900">Aula<span class="text-brand-600">Justa</span></span>
+                        <span class="hidden sm:block text-[11px] font-medium text-emerald-600 leading-none">Sem mensalidade • Taxa justa</span>
+                    </div>
+                </div>
+
+                <!-- Alternador de Visão (Modo Aluno vs Modo Professor) -->
+                <div class="hidden md:flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200/60">
+                    <button id="nav-btn-student" onclick="switchView('student')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-brand-600 shadow-sm">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                        Encontrar Professor
+                    </button>
+                    <button id="nav-btn-teacher" onclick="switchView('teacher')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
+                        Dar Aulas (100% líquido)
+                    </button>
+                </div>
+
+                <!-- Ações Direita: Minhas Aulas -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button onclick="openBookingsModal()" class="relative flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-slate-700 font-semibold text-sm transition-colors">
+                        <i data-lucide="calendar-check" class="w-4 h-4 text-brand-600"></i>
+                        <span class="hidden sm:inline">Minhas Aulas</span>
+                        <span id="bookings-badge" class="inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold leading-none text-white bg-brand-600 rounded-full">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Alternador Mobile -->
+            <div class="flex md:hidden pb-3 gap-2">
+                <button id="mob-btn-student" onclick="switchView('student')" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-brand-600 text-white text-center shadow-sm">
+                    Encontrar Professor
+                </button>
+                <button id="mob-btn-teacher" onclick="switchView('teacher')" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 text-center">
+                    Quero Dar Aulas
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main class="flex-1">
+
+        <!-- ========================================== -->
+        <!-- VISÃO 1: VITRINE DO ALUNO                  -->
+        <!-- ========================================== -->
+        <section id="view-student" class="block">
+            
+            <!-- Hero Section Compacta & Proposta de Valor -->
+            <div class="bg-gradient-to-b from-brand-50/80 via-white to-slate-50 border-b border-slate-200/60 pt-8 pb-10 sm:pt-12 sm:pb-12">
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div class="max-w-3xl mx-auto text-center space-y-4">
+                        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs sm:text-sm font-semibold">
+                            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+                            Zero assinatura mensal para conversar e agendar
+                        </div>
+                        <h1 class="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                            Aprenda com os melhores professores, pagando <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-600 to-emerald-600">só pelas aulas que fizer.</span>
+                        </h1>
+                        <p class="text-slate-600 text-base sm:text-lg max-w-2xl mx-auto">
+                            Preços finais transparentes direto na vitrine. O professor define o valor dele, nós adicionamos apenas 10% de taxa de serviço e garantia de reembolso.
+                        </p>
+                    </div>
+
+                    <!-- Barra de Busca e Filtros -->
+                    <div class="mt-8 bg-white p-3 sm:p-4 rounded-2xl shadow-lg shadow-slate-200/60 border border-slate-200/80 max-w-5xl mx-auto">
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                            <!-- Input de Busca -->
+                            <div class="md:col-span-5 relative">
+                                <i data-lucide="search" class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="filter-search" oninput="renderTeachers()" placeholder="O que você quer aprender? Ex: Cálculo, Inglês, Python..." 
+                                    class="w-full pl-11 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent transition-all">
+                            </div>
+
+                            <!-- Select Categoria -->
+                            <div class="md:col-span-3">
+                                <select id="filter-category" onchange="renderTeachers()" class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                    <option value="all">Todas as áreas</option>
+                                    <option value="Matemática & Exatas">Matemática & Exatas</option>
+                                    <option value="Idiomas">Idiomas</option>
+                                    <option value="Programação">Programação & Tech</option>
+                                    <option value="Música">Música & Artes</option>
+                                    <option value="Reforço Escolar">Reforço Escolar & ENEM</option>
+                                </select>
+                            </div>
+
+                            <!-- Select Modalidade -->
+                            <div class="md:col-span-2">
+                                <select id="filter-modality" onchange="renderTeachers()" class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                    <option value="all">Online / Presencial</option>
+                                    <option value="Online">100% Online</option>
+                                    <option value="Presencial">Presencial</option>
+                                </select>
+                            </div>
+
+                            <!-- Select Ordenação -->
+                            <div class="md:col-span-2">
+                                <select id="filter-sort" onchange="renderTeachers()" class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                    <option value="rating">Melhor avaliação</option>
+                                    <option value="price-asc">Menor preço</option>
+                                    <option value="price-desc">Maior preço</option>
+                                    <option value="lessons">Mais aulas dadas</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Listagem de Professores -->
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h2 class="font-display text-xl sm:text-2xl font-bold text-slate-900">Professores disponíveis agora</h2>
+                        <p id="results-count" class="text-sm text-slate-500 mt-0.5">Mostrando professores verificados</p>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs text-slate-500 bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+                        <i data-lucide="info" class="w-4 h-4 text-brand-600"></i>
+                        <span>Valores já incluem 10% de taxa de proteção ao aluno</span>
+                    </div>
+                </div>
+
+                <!-- Grid de Cards -->
+                <div id="teachers-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Preenchido via JS -->
+                </div>
+
+                <!-- Estado Vazio -->
+                <div id="empty-state" class="hidden text-center py-16 px-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm">
+                    <div id="empty-state-icon" class="w-16 h-16 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-4">
+                        <i data-lucide="graduation-cap" class="w-8 h-8"></i>
+                    </div>
+                    <h3 id="empty-state-title" class="font-display text-xl font-bold text-slate-900">Ainda não há professores cadastrados</h3>
+                    <p id="empty-state-desc" class="text-slate-500 text-sm mt-2 max-w-md mx-auto">
+                        A vitrine está pronta para receber os primeiros educadores. Cadastre seu perfil gratuitamente, defina seu valor/hora líquido e comece a receber alunos sem pagar mensalidade.
+                    </p>
+                    <div id="empty-state-actions" class="mt-6 flex flex-wrap items-center justify-center gap-3">
+                        <button onclick="switchView('teacher')" class="px-6 py-3 rounded-xl bg-gradient-to-r from-brand-600 to-emerald-600 hover:from-brand-700 hover:to-emerald-700 text-white text-sm font-bold shadow-lg shadow-brand-600/20 transition-all inline-flex items-center gap-2">
+                            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                            Cadastrar Primeiro Professor
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- VISÃO 2: MODO PROFESSOR (CADASTRO + CALC)  -->
+        <!-- ========================================== -->
+        <section id="view-teacher" class="hidden py-8 sm:py-12">
+            <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+                
+                <div class="mb-8 text-center max-w-2xl mx-auto">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold uppercase tracking-wider mb-3">
+                        Para Educadores
+                    </span>
+                    <h1 class="font-display text-3xl sm:text-4xl font-extrabold text-slate-900">
+                        Você define quanto quer ganhar. <span class="text-emerald-600">E recebe 100% disso.</span>
+                    </h1>
+                    <p class="text-slate-600 mt-2 text-sm sm:text-base">
+                        Sem dar aula experimental de graça e sem comissões escondidas mordendo seu valor/hora. Nós acrescentamos 10% ao aluno para manter a plataforma e garantir seu pagamento.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                    
+                    <!-- Formulário de Cadastro -->
+                    <div class="lg:col-span-7 space-y-6">
+                        <form id="teacher-form" onsubmit="handleCreateTeacher(event)" class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-5">
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                                <h2 id="teacher-form-title" class="font-display text-xl font-bold text-slate-900">Crie seu anúncio gratuitamente</h2>
+                                <span id="draft-status" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+                                    <i data-lucide="hard-drive" class="w-3.5 h-3.5"></i>
+                                    Salvamento automático ativo
+                                </span>
+                            </div>
+
+                            <input type="hidden" id="t-edit-id" value="">
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-1.5">Seu Nome Completo *</label>
+                                    <input type="text" id="t-name" required oninput="saveTeacherDraft()" placeholder="Ex: Prof. Lucas Andrade" 
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-1.5">Matéria Principal *</label>
+                                    <input type="text" id="t-subject" required oninput="saveTeacherDraft()" placeholder="Ex: Física e Cálculo I" 
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-1.5">Categoria *</label>
+                                    <select id="t-category" onchange="saveTeacherDraft()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                        <option value="Matemática & Exatas">Matemática & Exatas</option>
+                                        <option value="Idiomas">Idiomas</option>
+                                        <option value="Programação">Programação</option>
+                                        <option value="Música">Música</option>
+                                        <option value="Reforço Escolar">Reforço Escolar</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-1.5">Modalidade *</label>
+                                    <select id="t-modality" onchange="saveTeacherDraft()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                        <option value="Online e Presencial">Online e Presencial</option>
+                                        <option value="Online">100% Online</option>
+                                        <option value="Presencial">Apenas Presencial</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-1.5">Cidade / UF *</label>
+                                    <input type="text" id="t-city" required oninput="saveTeacherDraft()" placeholder="Ex: Florianópolis, SC" 
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Valor Líquido que você quer receber por hora (R$) *</label>
+                                <div class="relative">
+                                    <span class="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-slate-500">R$</span>
+                                    <input type="number" id="t-net-price" required min="20" max="2000" step="1" value="120" oninput="updateTeacherCalculator(); saveTeacherDraft();"
+                                        class="w-full pl-12 pr-4 py-3 rounded-xl border-2 border-emerald-500/50 bg-emerald-50/20 text-lg font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <p class="text-xs text-slate-500 mt-1">Experimente digitar 300 para simular o exemplo de R$ 300 → R$ 330.</p>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Sua Chave Pix para Recebimento *</label>
+                                <div class="relative">
+                                    <i data-lucide="qr-code" class="w-5 h-5 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="t-pix-key" required oninput="saveTeacherDraft()" placeholder="CPF, e-mail, celular ou chave aleatória" 
+                                        class="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <p class="text-xs text-slate-500 mt-1">Os pagamentos dos alunos referentes ao valor da sua aula serão direcionados diretamente para esta chave.</p>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Sobre sua metodologia e experiência *</label>
+                                <textarea id="t-bio" rows="3" required oninput="saveTeacherDraft()" placeholder="Conte sua formação, como são suas aulas e para qual nível de aluno você ensina..."
+                                    class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Tags de especialidade (separadas por vírgula)</label>
+                                <input type="text" id="t-tags" oninput="saveTeacherDraft()" placeholder="Ex: ENEM, Vestibular, Didática Simples, Exercícios" 
+                                    class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            </div>
+
+                            <!-- Consentimento Obrigatório LGPD -->
+                            <div class="p-4 rounded-2xl bg-slate-50 border-2 border-brand-200/80 space-y-2.5">
+                                <label class="flex items-start gap-3 cursor-pointer select-none">
+                                    <input type="checkbox" id="t-lgpd-consent" onchange="toggleSubmitButtonState()" required
+                                        class="mt-1 w-5 h-5 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer shrink-0">
+                                    <span class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                                        <strong>Aceite LGPD (Lei nº 13.709/2018):</strong> Autorizo o armazenamento local e a exibição pública dos meus dados profissionais (nome, matéria, descrição, cidade/modalidade e valor/hora) na vitrine do AulaJusta, bem como o uso da minha <strong>Chave Pix</strong> exclusivamente para recebimento direto dos alunos no agendamento. Estou ciente de que posso editar ou excluir meus dados a qualquer momento.
+                                    </span>
+                                </label>
+                                <div class="pl-8 flex flex-wrap items-center gap-3">
+                                    <button type="button" onclick="openLgpdModal()" class="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:text-brand-800 underline">
+                                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                        Ler Política de Privacidade e Termos LGPD completos
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-col sm:flex-row gap-3">
+                                <button type="button" id="btn-cancel-edit" onclick="cancelTeacherEdit()" class="hidden py-3.5 px-5 rounded-xl border border-slate-200 text-slate-600 font-bold text-sm hover:bg-slate-50 transition-all">
+                                    Cancelar Edição
+                                </button>
+                                <button type="submit" id="btn-publish-teacher" disabled class="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-600 to-brand-700 hover:from-brand-700 hover:to-brand-800 disabled:from-slate-300 disabled:to-slate-400 disabled:cursor-not-allowed disabled:shadow-none text-white font-bold text-sm sm:text-base shadow-lg shadow-brand-600/25 transition-all flex items-center justify-center gap-2">
+                                    <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                                    <span id="btn-publish-label">Aceite a LGPD para Publicar Perfil</span>
+                                </button>
+                            </div>
+                        </form>
+
+                        <!-- Seção: Professores Cadastrados / Meus Perfis Salvos -->
+                        <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                                <div>
+                                    <h3 class="font-display text-lg font-bold text-slate-900">Meus Perfis Salvos no Navegador</h3>
+                                    <p class="text-xs text-slate-500 mt-0.5">Seus dados ficam armazenados permanentemente neste dispositivo mesmo após fechar o navegador.</p>
+                                </div>
+                                <span id="saved-teachers-count" class="px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold">0 salvos</span>
+                            </div>
+
+                            <div id="saved-teachers-list" class="space-y-3">
+                                <!-- Renderizado via JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Coluna Direita: Simulador de Ganhos em Tempo Real -->
+                    <div class="lg:col-span-5 space-y-6 lg:sticky lg:top-24">
+                        <div class="bg-slate-900 text-white p-6 sm:p-8 rounded-3xl shadow-xl border border-slate-800 space-y-6">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Simulador Transparente</span>
+                                <i data-lucide="calculator" class="w-5 h-5 text-emerald-400"></i>
+                            </div>
+
+                            <div class="space-y-4">
+                                <div class="p-4 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex items-center justify-between">
+                                    <div>
+                                        <span class="text-xs text-slate-400 block">Você recebe (100% líquido)</span>
+                                        <span class="text-xs text-emerald-400 font-medium">Direto no seu Pix</span>
+                                    </div>
+                                    <span id="calc-net" class="font-display text-2xl font-extrabold text-emerald-400">R$ 120,00</span>
+                                </div>
+
+                                <div class="p-4 rounded-2xl bg-slate-800/50 border border-slate-700/50 flex items-center justify-between">
+                                    <div>
+                                        <span class="text-xs text-slate-400 block">Taxa AulaJusta (+10%)</span>
+                                        <span class="text-xs text-slate-500">Custeio e garantia ao aluno</span>
+                                    </div>
+                                    <span id="calc-fee" class="font-display text-lg font-bold text-slate-300">+ R$ 12,00</span>
+                                </div>
+
+                                <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+                                    <div>
+                                        <span class="text-sm font-bold text-white block">Preço exibido ao aluno</span>
+                                        <span class="text-xs text-slate-400">Sem assinatura mensal</span>
+                                    </div>
+                                    <span id="calc-final" class="font-display text-3xl font-extrabold text-white">R$ 132,00</span>
+                                </div>
+                            </div>
+
+                            <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-200 leading-relaxed space-y-2">
+                                <p class="font-bold text-emerald-300 flex items-center gap-1.5">
+                                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                    Por que professores preferem o AulaJusta?
+                                </p>
+                                <ul class="space-y-1 text-slate-300">
+                                    <li>• Você nunca trabalha de graça na primeira aula</li>
+                                    <li>• O valor da sua aula vai 100% direto para a sua Chave Pix</li>
+                                    <li>• Seus dados ficam protegidos pela LGPD e salvos no navegador</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer Discreto -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500">
+            <div class="flex items-center gap-2">
+                <span class="font-display font-bold text-slate-800">AulaJusta</span>
+                <span>• Plataforma de Aulas Particulares com Precificação Transparente (+10%)</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="button" onclick="copyFullSiteCode()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-bold transition-colors">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    Copiar Código HTML
+                </button>
+                <button type="button" onclick="downloadSiteHtml()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                    Baixar index.html
+                </button>
+                <button onclick="resetAllData()" class="text-xs text-slate-400 hover:text-rose-600 underline transition-colors ml-1">
+                    Limpar Dados Locais
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ========================================== -->
+    <!-- MODAL 1: AGENDAMENTO & CHECKOUT SPLIT PIX  -->
+    <!-- ========================================== -->
+    <div id="booking-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/60 backdrop-blur-sm p-4 sm:p-6 flex items-center justify-center">
+        <div class="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-brand-600">Agendamento Seguro • Sem Mensalidade</span>
+                <button onclick="closeBookingModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-6">
+                <div id="modal-teacher-header" class="flex items-center gap-4">
+                    <!-- Preenchido via JS -->
+                </div>
+
+                <!-- PASSO 1: ESCOLHA DE HORÁRIO E RESUMO TRANSPARENTE -->
+                <div id="checkout-step-1" class="space-y-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Data da Aula</label>
+                            <input type="date" id="book-date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Horário</label>
+                            <select id="book-time" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                                <option value="09:00">09:00</option>
+                                <option value="10:30">10:30</option>
+                                <option value="14:00" selected>14:00</option>
+                                <option value="16:00">16:00</option>
+                                <option value="19:00">19:00</option>
+                                <option value="20:30">20:30</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Quantidade de Horas</label>
+                            <select id="book-hours" onchange="recalculateCheckout()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-semibold">
+                                <option value="1" selected>1 hora de aula</option>
+                                <option value="2">2 horas de aula</option>
+                                <option value="3">3 horas de aula</option>
+                                <option value="4">4 horas (pacote)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Formato</label>
+                            <select id="book-modality" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                                <option value="Online (Google Meet / Zoom)">Online (Google Meet / Zoom)</option>
+                                <option value="Presencial">Presencial</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Detalhamento Transparente estilo Airbnb -->
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5 text-sm">
+                        <div class="flex items-center justify-between text-slate-600">
+                            <span id="breakdown-teacher-label">Valor do professor (1h)</span>
+                            <span id="breakdown-teacher-val" class="font-semibold text-slate-900">R$ 0,00</span>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-600">
+                            <span class="flex items-center gap-1">
+                                Taxa de serviço e garantia (10%)
+                                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+                            </span>
+                            <span id="breakdown-fee-val" class="font-semibold text-slate-900">R$ 0,00</span>
+                        </div>
+                        <div class="pt-2.5 border-t border-slate-200 flex items-center justify-between text-base font-extrabold text-slate-900">
+                            <span>Total a pagar via Split Pix</span>
+                            <span id="breakdown-total-val" class="text-brand-600">R$ 0,00</span>
+                        </div>
+                    </div>
+
+                    <button onclick="goToPixStep()" class="w-full py-3.5 px-6 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-lg shadow-brand-600/20 transition-all flex items-center justify-center gap-2">
+                        Continuar para Pagamento Pix
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- PASSO 2: SPLIT PIX (PROFESSOR + PLATAFORMA) -->
+                <div id="checkout-step-2" class="hidden space-y-4">
+                    <div class="p-3 rounded-2xl bg-brand-50 border border-brand-200/70 flex items-center justify-between">
+                        <span class="text-xs font-semibold text-brand-900">Total combinado da aula:</span>
+                        <span id="pix-total-display" class="font-display font-extrabold text-lg text-brand-700">R$ 0,00</span>
+                    </div>
+
+                    <!-- Repasse 1: Direto ao Professor -->
+                    <div class="p-4 rounded-2xl border-2 border-emerald-500/30 bg-emerald-50/30 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block">1º Pix • 100% Direto ao Professor</span>
+                                <span id="pix-teacher-name" class="font-display font-bold text-slate-900 text-sm">Professor</span>
+                            </div>
+                            <span id="pix-teacher-amount" class="font-display font-extrabold text-lg text-emerald-700">R$ 0,00</span>
+                        </div>
+
+                        <div class="flex items-center gap-3">
+                            <div id="qr-teacher-container" class="w-20 h-20 bg-white p-1.5 rounded-xl border border-emerald-200 shrink-0"></div>
+                            <div class="flex-1 min-w-0 space-y-1.5">
+                                <p class="text-[11px] text-slate-600 truncate">Chave: <strong id="pix-teacher-key-display" class="font-mono"></strong></p>
+                                <input type="text" id="pix-teacher-payload" readonly class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-600">
+                                <button type="button" id="btn-copy-teacher" onclick="copySplitPix('teacher')" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                    Copiar Pix do Professor
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Repasse 2: Taxa de 10% da Plataforma -->
+                    <div class="p-4 rounded-2xl border-2 border-brand-500/30 bg-brand-50/30 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-brand-700 block">2º Pix • Taxa de Serviço (10%)</span>
+                                <span class="font-display font-bold text-slate-900 text-sm">AulaJusta Garantia</span>
+                            </div>
+                            <span id="pix-platform-amount" class="font-display font-extrabold text-lg text-brand-700">R$ 0,00</span>
+                        </div>
+
+                        <div class="flex items-center gap-3">
+                            <div id="qr-platform-container" class="w-20 h-20 bg-white p-1.5 rounded-xl border border-brand-200 shrink-0"></div>
+                            <div class="flex-1 min-w-0 space-y-1.5">
+                                <p class="text-[11px] text-slate-600 truncate">Chave: <strong id="pix-platform-key-display" class="font-mono"></strong></p>
+                                <input type="text" id="pix-platform-payload" readonly class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-600">
+                                <button type="button" id="btn-copy-platform" onclick="copySplitPix('platform')" class="w-full py-2 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                    Copiar Pix da Plataforma (10%)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3 pt-1">
+                        <button type="button" onclick="backToStep1()" class="px-4 py-3 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-50">
+                            Voltar
+                        </button>
+                        <button type="button" onclick="confirmBookingPayment()" class="flex-1 py-3 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+                            Já fiz os 2 Pix • Confirmar Aula
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 2: MINHAS AULAS AGENDADAS            -->
+    <!-- ========================================== -->
+    <div id="my-bookings-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/60 backdrop-blur-sm p-4 sm:p-6 flex items-center justify-center">
+        <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="calendar-check" class="w-5 h-5 text-brand-600"></i>
+                    <h3 class="font-display font-bold text-lg text-slate-900">Minhas Aulas Agendadas</h3>
+                </div>
+                <button onclick="closeBookingsModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="bookings-list-container" class="p-6 max-h-[70vh] overflow-y-auto space-y-4">
+                <!-- Preenchido via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 2B: AVALIAR PROFESSOR               -->
+    <!-- ========================================== -->
+    <div id="review-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/60 backdrop-blur-sm p-4 sm:p-6 flex items-center justify-center">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="star" class="w-5 h-5 text-amber-500"></i>
+                    <h3 class="font-display font-bold text-lg text-slate-900">Avaliar Professor</h3>
+                </div>
+                <button onclick="closeReviewModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="review-form" onsubmit="submitTeacherReview(event)" class="p-6 space-y-5">
+                <input type="hidden" id="rev-teacher-id" value="">
+                <input type="hidden" id="rev-booking-id" value="">
+                <input type="hidden" id="rev-rating" value="5">
+
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Educador avaliado</span>
+                    <p id="rev-teacher-name" class="font-display font-bold text-slate-900 text-base mt-0.5">Professor</p>
+                    <p id="rev-teacher-subject" class="text-xs text-brand-600 font-medium"></p>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Sua nota (1 a 5 estrelas) *</label>
+                    <div id="star-selector" class="flex items-center gap-2">
+                        <button type="button" data-star="1" onclick="selectStarRating(1)" class="star-btn p-2 rounded-xl border border-slate-200 hover:border-amber-300 transition-colors" aria-label="1 estrela">
+                            <i data-lucide="star" class="w-6 h-6"></i>
+                        </button>
+                        <button type="button" data-star="2" onclick="selectStarRating(2)" class="star-btn p-2 rounded-xl border border-slate-200 hover:border-amber-300 transition-colors" aria-label="2 estrelas">
+                            <i data-lucide="star" class="w-6 h-6"></i>
+                        </button>
+                        <button type="button" data-star="3" onclick="selectStarRating(3)" class="star-btn p-2 rounded-xl border border-slate-200 hover:border-amber-300 transition-colors" aria-label="3 estrelas">
+                            <i data-lucide="star" class="w-6 h-6"></i>
+                        </button>
+                        <button type="button" data-star="4" onclick="selectStarRating(4)" class="star-btn p-2 rounded-xl border border-slate-200 hover:border-amber-300 transition-colors" aria-label="4 estrelas">
+                            <i data-lucide="star" class="w-6 h-6"></i>
+                        </button>
+                        <button type="button" data-star="5" onclick="selectStarRating(5)" class="star-btn p-2 rounded-xl border border-slate-200 hover:border-amber-300 transition-colors" aria-label="5 estrelas">
+                            <i data-lucide="star" class="w-6 h-6"></i>
+                        </button>
+                        <span id="rev-rating-label" class="ml-2 text-sm font-bold text-amber-600">5.0 / 5.0</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1.5">Seu nome (opcional)</label>
+                    <input type="text" id="rev-author" placeholder="Ex: Marina Silva" 
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1.5">Comentário sobre a aula *</label>
+                    <textarea id="rev-comment" rows="3" required placeholder="Como foi a didática, pontualidade e clareza do professor?"
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                </div>
+
+                <div class="flex gap-3 pt-1">
+                    <button type="button" onclick="closeReviewModal()" class="px-4 py-3 rounded-xl border border-slate-200 text-slate-600 font-bold text-sm hover:bg-slate-50">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="flex-1 py-3 px-5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                        Publicar Avaliação
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 2C: VER AVALIAÇÕES DO PROFESSOR     -->
+    <!-- ========================================== -->
+    <div id="teacher-reviews-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/60 backdrop-blur-sm p-4 sm:p-6 flex items-center justify-center">
+        <div class="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="message-square-quote" class="w-5 h-5 text-brand-600"></i>
+                    <h3 id="reviews-modal-title" class="font-display font-bold text-lg text-slate-900">Avaliações do Professor</h3>
+                </div>
+                <button onclick="closeTeacherReviewsModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="reviews-modal-body" class="p-6 max-h-[70vh] overflow-y-auto space-y-4">
+                <!-- Preenchido via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 3: POLÍTICA DE PRIVACIDADE E LGPD    -->
+    <!-- ========================================== -->
+    <div id="lgpd-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/60 backdrop-blur-sm p-4 sm:p-6 flex items-center justify-center">
+        <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i data-lucide="shield-check" class="w-5 h-5 text-brand-600"></i>
+                    <h3 class="font-display font-bold text-lg text-slate-900">Política de Privacidade e Termos LGPD</h3>
+                </div>
+                <button onclick="closeLgpdModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 max-h-[70vh] overflow-y-auto space-y-4 text-sm text-slate-600 leading-relaxed">
+                <div class="p-3.5 rounded-2xl bg-brand-50/70 border border-brand-200/70 text-brand-900 text-xs">
+                    <strong>Conformidade com a Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais — LGPD):</strong> O AulaJusta adota o princípio da minimização de dados e transparência total no tratamento das informações dos educadores e alunos.
+                </div>
+
+                <div>
+                    <h4 class="font-display font-bold text-slate-900 mb-1">1. Dados Coletados e Finalidade</h4>
+                    <p>Coletamos apenas as informações estritamente necessárias para a divulgação das aulas e liquidação financeira: <strong>Nome profissional, matéria lecionada, cidade/modalidade, biografia metodológica, valor líquido por hora e Chave Pix</strong>.</p>
+                </div>
+
+                <div>
+                    <h4 class="font-display font-bold text-slate-900 mb-1">2. Base Legal (Art. 7º da LGPD)</h4>
+                    <p>O tratamento dos dados ocorre mediante o <strong>consentimento livre, informado e inequívoco</strong> do titular (Art. 7º, I) e para a <strong>execução de procedimentos preliminares e contratuais</strong> relacionados à prestação das aulas particulares (Art. 7º, V).</p>
+                </div>
+
+                <div>
+                    <h4 class="font-display font-bold text-slate-900 mb-1">3. Uso e Compartilhamento da Chave Pix</h4>
+                    <p>Sua Chave Pix não é exibida abertamente na vitrine pública. Ela é utilizada exclusivamente para gerar o código de pagamento direto (BR Code / EMV) no momento em que um aluno confirma o agendamento da aula, garantindo o repasse integral de 100% do seu valor definido.</p>
+                </div>
+
+                <div>
+                    <h4 class="font-display font-bold text-slate-900 mb-1">4. Armazenamento e Direitos do Titular (Art. 18 da LGPD)</h4>
+                    <p>Os perfis cadastrados permanecem salvos de forma persistente no armazenamento local do seu navegador (<code>localStorage</code>) para que não sejam perdidos ao fechar ou reabrir a página. Você pode <strong>acessar, corrigir, atualizar ou revogar seu consentimento e excluir definitivamente</strong> seu perfil a qualquer momento através do painel <em>"Meus Perfis Salvos no Navegador"</em>.</p>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row gap-3 justify-end">
+                <button type="button" onclick="closeLgpdModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold text-sm hover:bg-slate-100">
+                    Fechar
+                </button>
+                <button type="button" onclick="acceptLgpdFromModal()" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2">
+                    <i data-lucide="check" class="w-4 h-4"></i>
+                    Li e Aceito os Termos LGPD
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast de Notificação -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-xl flex items-center gap-3 border border-slate-700">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+            <span id="toast-message" class="text-sm font-medium">Ação realizada!</span>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // EXPORTAR / COPIAR CÓDIGO FONTE DO SITE
+        // ==========================================
+        function getCleanFullHtml() {
+            const clonedDoc = document.documentElement.cloneNode(true);
+
+            // Limpa elementos renderizados dinamicamente para exportar o template limpo
+            const grid = clonedDoc.querySelector('#teachers-grid');
+            if (grid) grid.innerHTML = '';
+
+            const savedList = clonedDoc.querySelector('#saved-teachers-list');
+            if (savedList) savedList.innerHTML = '';
+
+            const bookingsList = clonedDoc.querySelector('#bookings-list-container');
+            if (bookingsList) bookingsList.innerHTML = '';
+
+            const badge = clonedDoc.querySelector('#bookings-badge');
+            if (badge) badge.textContent = '0';
+
+            return '<!DOCTYPE html>\n' + clonedDoc.outerHTML;
+        }
+
+        function copyFullSiteCode() {
+            try {
+                const fullCode = getCleanFullHtml();
+                const tempTextarea = document.createElement('textarea');
+                tempTextarea.value = fullCode;
+                tempTextarea.setAttribute('readonly', '');
+                tempTextarea.style.position = 'fixed';
+                tempTextarea.style.left = '-9999px';
+                document.body.appendChild(tempTextarea);
+
+                tempTextarea.select();
+                tempTextarea.setSelectionRange(0, tempTextarea.value.length);
+                const copied = document.execCommand('copy');
+                document.body.removeChild(tempTextarea);
+
+                if (copied) {
+                    showToast('Código completo do index.html copiado para a área de transferência!');
+                } else {
+                    showToast('Não foi possível copiar automaticamente. Use o botão "Baixar index.html".');
+                }
+            } catch (err) {
+                showToast('Erro ao copiar código. Tente o botão "Baixar index.html".');
+            }
+        }
+
+        function downloadSiteHtml() {
+            const fullCode = getCleanFullHtml();
+            const blob = new Blob([fullCode], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'index.html';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast('Download do arquivo index.html iniciado!');
+        }
+
+        // ==========================================
+        // NOTIFICAÇÕES TOAST
+        // ==========================================
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        // Inicializar ao carregar
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
